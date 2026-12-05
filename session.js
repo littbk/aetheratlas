@@ -16,6 +16,7 @@ window.atlasSessionReady=(async()=>{try{const latest=await sessionRecord();sessi
  active=Math.max(0,Math.min(layers.length-1,view?.active||0));grid=!!view?.grid;$('grid').classList.toggle('active',grid);if(view?.waterColor&&/^#[0-9a-f]{6}$/i.test(view.waterColor))$('lakeColor').value=view.waterColor;document.querySelector(`[data-tool="${view?.tool||'pan'}"]`)?.click();planetGuide.setSpinning(!!view?.spin);render();draw();window.atlasSessionCloud=saved.cloud||null;if(saved.drive?.id){driveFileId=saved.drive.id;driveCurrent=saved.drive.current;driveLocalProject=false;updateDriveUI();}window.atlasSessionRestored=true;$('saved').textContent='Sessão local recuperada';notify('Mapa e posição recuperados neste navegador.');
  }catch(error){console.warn('Falha ao recuperar sessão local:',error.name);}finally{sessionRestoring=false;window.dispatchEvent(new Event('atlas-default-change'));}})();
 setInterval(saveSessionView,500);setInterval(saveEditorSession,2000);
+window.atlasSyncSession=()=>{saveSessionView();return saveEditorSession();};
 window.addEventListener('pagehide',()=>{saveSessionView();saveEditorSession();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){saveSessionView();saveEditorSession();}});
 

@@ -78,8 +78,27 @@ try:
             assert (preview['y']==0 if north else abs(preview['y']+preview['height']-4400)<.01),preview
             js("regionView.controls.querySelector('.region-view-confirm').click()")
             check('!!flatRegion&&scene.gl.getError()===0&&layers===polarOriginalLayers&&layers[0].terrain===polarOriginalTerrain',entry+(' north' if north else ' south')+' pole square selection opens without altering terrain')
+            check("AtlasScene.polarRegion(flatRegion)",entry+' polar projection active')
+            check("(()=>{const r=flatRegion,c={...camera(),tilt:0,yaw:0,roll:0,zoom:1,cx:0,cy:0},pts=AtlasScene.regionBoundary(r).map(([x,y])=>scene.project(x,y,0,c,true)),xs=pts.map(p=>p.x),ys=pts.map(p=>p.y);return Math.abs((Math.max(...xs)-Math.min(...xs))/(Math.max(...ys)-Math.min(...ys))-1)<.02})()",entry+' pole opens as a disk, not a flattened strip')
+            for rotation in [0,73,180]:
+                js('yaw='+str(rotation)+';tilt=38;roll=17;fit();draw();scene.draw(canvas.clientWidth,canvas.clientHeight,1,{...camera(),fullQuality:true});')
+                check("(()=>{const r=flatRegion;for(let i=0;i<16;i++){const x=50+i*490,y=r.y===0?r.height*.55:4400-r.height*.55,p=scene.project(x,y,0,camera(),true),q=scene.pick(p.x,p.y);if(!q||Math.hypot(Math.min(Math.abs(q.worldX-x),8000-Math.abs(q.worldX-x)),q.worldY-y)>3)return false;}return true})()",entry+' polar mouse alignment rotation '+str(rotation))
+            check("(()=>{const previous=active;layers.push(layer('Polar test'));active=layers.length-1;layers[active].planet.enabled=true;tool='brush';selectedBiome='grass';$('size').value=80;$('strength').value=100;const r=flatRegion,wy=r.y===0?12:4388,p={x:-3198,y:wy-1650};paint(p,p);let count=0,far=0;const center=AtlasScene.regionPoint(2,wy,r);for(const g of WorldSurface.groups([layers[active]]))for(let k=0;k<110000;k++)if(g.layers[0].terrain.coverage[k]){const x=k%400*4+2+g.gx*1600+3200,y=Math.floor(k/400)*4+2+g.gy*1100+1650,q=AtlasScene.regionPoint(x,y,r);count++;if(Math.hypot(q[0]-center[0],q[1]-center[1])>40.01)far++;}layers.pop();active=previous;tool='pan';textureDirty=true;draw();return count>100&&far===0})()",entry+' brush remains circular across pole and longitude seam')
+            shot=call('Page.captureScreenshot' ,{'format':'png'})['data'];(root/('polar-north-preview.png' if north else 'polar-south-preview.png')).write_bytes(base64.b64decode(shot))
             print(json.dumps({'entry':entry,'north':north,'region':preview}),flush=True)
             js('leaveFlatRegion();dirty=false')
+    call('Page.navigate',{'url':(root/'tools/polar-viewer-fixture.html').as_uri()})
+    for _ in range(100):
+        if js('!!window.testLoad'):break
+        time.sleep(.1)
+    doc=call('DOM.getDocument');node=call('DOM.querySelector',{'nodeId':doc['root']['nodeId'],'selector':'#project'})['nodeId']
+    call('DOM.setFileInputFiles',{'nodeId':node,'files':[str(root/'Aeon RPG.json')]})
+    js('testLoad()')
+    for y in [0,3900]:
+        js('testViewer.enterFlatRegion({x:0,y:'+str(y)+',width:8000,height:500});testViewer.scene.draw(innerWidth,innerHeight,1,{...testViewer.camera(),fullQuality:true})')
+        check('Number.isFinite(testViewer.c.zoom)&&testViewer.c.zoom>.1&&testViewer.scene.gl.getError()===0', 'viewer polar region fits and renders '+str(y))
+        check('(()=>{const v=testViewer,r=v.flatRegion;for(let x=50;x<8000;x+=500){const y=r.y+250,p=v.scene.project(x,y,0,v.camera(),true),q=v.scene.pick(p.x,p.y);if(!q||Math.abs(q.worldY-y)>3)return false;}return true})()', 'viewer polar mouse alignment '+str(y))
+        js('testViewer.leaveFlatRegion()')
     assert not errors,errors
 finally:
     if ws:ws.close()

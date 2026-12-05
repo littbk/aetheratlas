@@ -2,7 +2,7 @@ const crypto=require('crypto');
 const COOKIE='aether_drive_session';
 const stateCookie='aether_drive_state';
 const configured=()=>Boolean(process.env.GOOGLE_CLIENT_ID&&process.env.GOOGLE_CLIENT_SECRET&&process.env.DRIVE_SESSION_SECRET);
-const baseUrl=req=>`${req.headers['x-forwarded-proto']||'https'}://${req.headers.host}`;
+const baseUrl=req=>{const host=req.headers.host||'localhost';const proto=(typeof req.headers['x-forwarded-proto']==='string'?req.headers['x-forwarded-proto'].split(',')[0].trim():'')||(/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)?'http':'https');return `${proto}://${host}`;};
 const cookieOptions='Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000';
 const clearCookie=`${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 const readCookie=(req,name)=>Object.fromEntries((req.headers.cookie||'').split(/;\s*/).filter(Boolean).map(v=>{const i=v.indexOf('=');return [v.slice(0,i),decodeURIComponent(v.slice(i+1))]}))[name];

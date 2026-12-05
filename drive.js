@@ -22,7 +22,7 @@ function updateDriveUI(){
   $('driveClearDefault').disabled=driveBusy||!driveDefaultId;
   $('driveConnect').textContent=driveToken?'Mapas do Drive':'Conectar Drive';
 }
-async function serverDriveSession(){const r=await fetch('/api/drive/session',{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('Não foi possível consultar a conexão com o Drive.');return r.json();}
+async function serverDriveSession(){const r=await fetch('/api/drive/session',{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('Não foi possível consultar a conexão com o Drive.');const s=await r.json();if(!s.configured||!s.connected){driveToken='';updateDriveUI();}return s;}
 const driveClient=new AtlasDriveClient({session:serverDriveSession,onSession:s=>{driveToken=s.accessToken;driveServerSession=true;driveDefaultId=Object.hasOwn(s,'defaultFileId')?s.defaultFileId||'':localStorage.getItem('aether-atlas-drive-default')||s.fileId||'';driveDefaultName=localStorage.getItem('aether-atlas-drive-default-name')||'';updateDriveUI();}});
 async function persistDrivePreference(body){
   const r=await fetch('/api/drive/file',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw Error('Não foi possível memorizar a escolha no Drive.');
@@ -112,8 +112,19 @@ async function connectDrive(renew=false,{save=false}={}){
   if(location.protocol==='file:'){driveStatus('A conexão com o Google Drive está disponível na versão online do editor.');notify('Use a versão online para salvar no Drive.');return;}
   const popup=window.open('/api/drive/connect?popup=1','aether-drive-connect','width=560,height=720');if(!popup){driveStatus('Permita a janela de conexão do Google e tente novamente.');notify('Permita a janela de conexão do Google e tente novamente.');return;}
   $('driveConnect').disabled=true;
-  const listener=async event=>{if(event.origin!==location.origin||event.source!==popup||event.data?.type!=='aether-drive-connected')return;cleanup();try{await driveClient.authenticate(true);driveStatus('Drive conectado. Seu mapa atual foi preservado.');if(save){if(driveGeneration!==generation){notify('Drive conectado. O mapa mudou durante a conexão; clique em Salvar no Drive para salvar o mapa atual.');return;}await saveToDrive();}else showDriveLibrary();}catch(error){driveStatus(error.message);notify(error.message);}};
-  const timer=setInterval(()=>{if(popup.closed)cleanup();},1000);const cleanup=()=>{clearInterval(timer);window.removeEventListener('message',listener);$('driveConnect').disabled=false;};window.addEventListener('message',listener);
+  let settled=false,channel=null;
+  const finishConnected=async()=>{
+    if(settled)return;settled=true;cleanup();
+    try{await driveClient.authenticate(true);driveStatus('Drive conectado. Seu mapa atual foi preservado.');if(save){if(driveGeneration!==generation){notify('Drive conectado. O mapa mudou durante a conexão; clique em Salvar no Drive para salvar o mapa atual.');return;}await saveToDrive();}else showDriveLibrary();}
+    catch(error){driveStatus(error.message);notify(error.message);}
+  };
+  const listener=async event=>{if(event.origin!==location.origin||event.source!==popup||event.data?.type!=='aether-drive-connected')return;await finishConnected();};
+  const onChannel=event=>{if(event.data?.type==='aether-drive-connected')finishConnected();else if(event.data?.type==='aether-drive-cancelled'){settled=true;cleanup();driveStatus('Conexão com o Google Drive cancelada.');}};
+  const onStorage=event=>{if(event.key==='aether-atlas-drive-event')finishConnected();};
+  if(typeof BroadcastChannel!=='undefined'){try{channel=new BroadcastChannel('aether-atlas-drive');channel.onmessage=onChannel;}catch{}}
+  const timer=setInterval(async()=>{if(!popup.closed)return;cleanup();if(settled)return;settled=true;try{await driveClient.authenticate(true);driveStatus('Drive conectado. Seu mapa atual foi preservado.');if(save&&driveGeneration===generation)await saveToDrive();else if(!save)showDriveLibrary();}catch{}},600);
+  const cleanup=()=>{clearInterval(timer);window.removeEventListener('message',listener);window.removeEventListener('storage',onStorage);if(channel){try{channel.close();}catch{}}$('driveConnect').disabled=false;};
+  window.addEventListener('storage',onStorage);window.addEventListener('message',listener);
 }
 async function restoreDriveSession(){
   try{await driveClient.authenticate();await window.atlasSessionReady;if(!window.atlasSessionRestored&&driveDefaultId&&!dirty&&!driveLocalProject)await openDriveProject(driveDefaultId,{automatic:true});else driveStatus('Drive conectado. Abra Meus mapas para escolher o arquivo que deseja editar.');}

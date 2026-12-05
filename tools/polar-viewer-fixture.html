@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>Regressão das regiões polares</title>
+<style>html,body{margin:0}#stage{position:relative;width:100vw;height:100vh}canvas{width:100%;height:100%}input{position:absolute;z-index:2}</style>
+<input type="file" id="project"><div id="stage"><canvas id="map"></canvas></div>
+<script src="../mapa-rpg/renderer/terrain.js"></script><script src="../mapa-rpg/renderer/world-surface.js"></script><script src="../mapa-rpg/renderer/vegetation.js"></script><script src="../mapa-rpg/renderer/structures.js"></script><script src="../mapa-rpg/renderer/buildings-3d.js"></script><script src="../mapa-rpg/renderer/scene.js"></script><script src="../mapa-rpg/renderer/paths.js"></script><script src="../mapa-rpg/renderer/billboards.js"></script><script src="../mapa-rpg/renderer/navigation.js"></script><script src="../mapa-rpg/renderer/region-view.js"></script><script src="../planet-guides.js"></script>
+<script type="module">
+import {MapViewer} from '../mapa-rpg/viewer.js';
+window.testViewer=new MapViewer(document.getElementById('map'),document.getElementById('stage'));
+window.testLoad=async()=>testViewer.load(JSON.parse(await document.getElementById('project').files[0].text()));
+</script>

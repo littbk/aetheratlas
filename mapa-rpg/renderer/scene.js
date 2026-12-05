@@ -5,6 +5,30 @@ class AtlasScene {
   static WORLD_HEIGHT = 4400;
   static REGION_X = 3200;
   static REGION_Y = 1650;
+  static polarRegion(r) { return !!r&&(r.y+r.height<=1100||r.y>=3300||r.y===0&&r.height<=2200||r.y+r.height===4400&&r.height<=2200); }
+  static regionFrame(r) {
+    if(this._regionFrame?.region===r)return this._regionFrame;
+    const south=r.y+r.height/2>2200,angle=(r.x+r.width/2)/8000*Math.PI*2;
+    const raw=(x,y)=>{const a=x/8000*Math.PI*2-angle,d=south?4400-y:y;return [d*Math.sin(a),(south?1:-1)*d*Math.cos(a)];};
+    const points=[];for(let i=0;i<=64;i++)for(const y of [r.y,r.y+r.height])points.push(raw(r.x+r.width*i/64,y));
+    const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+    return this._regionFrame={region:r,south,angle,cx:(Math.min(...xs)+Math.max(...xs))/2,cy:(Math.min(...ys)+Math.max(...ys))/2,raw};
+  }
+  static regionPoint(x,y,r) {
+    if(!this.polarRegion(r))return [x-r.x+(1600-r.width)/2,y-r.y+(1100-r.height)/2];
+    const f=this.regionFrame(r),p=f.raw(x,y);return [800+p[0]-f.cx,550+p[1]-f.cy];
+  }
+  static regionWorld(x,y,r) {
+    if(!this.polarRegion(r))return [x+r.x-(1600-r.width)/2,y+r.y-(1100-r.height)/2];
+    const f=this.regionFrame(r),dx=x-800+f.cx,dy=y-550+f.cy,d=Math.hypot(dx,dy);
+    let longitude=(Math.atan2(dx,dy*(f.south?1:-1))+f.angle)*8000/(2*Math.PI);
+    longitude=((longitude%8000)+8000)%8000;
+    if(longitude<r.x-.001&&longitude+8000<=r.x+r.width+.001)longitude+=8000;
+    return [longitude,f.south?4400-d:d];
+  }
+  static regionBoundary(r) {
+    const points=[];for(let i=0;i<=64;i++){const t=i/64;points.push([r.x+r.width*t,r.y],[r.x+r.width*t,r.y+r.height],[r.x,r.y+r.height*t],[r.x+r.width,r.y+r.height*t]);}return points;
+  }
   constructor() {
     this.canvas = document.createElement('canvas');
     const gl = this.gl = this.canvas.getContext('webgl', {alpha:true, antialias:true, preserveDrawingBuffer:true});
@@ -197,8 +221,10 @@ class AtlasScene {
       const height=Math.max(0,Terrain.sample(layers,spherical?((x%8000)+8000)%8000-3200:Math.min(1599,localX),spherical?Math.min(4399.999,y)-1650:Math.min(1099,localY))||0)*.065;
       vertices.push(x,y,height,x/(spherical?AtlasScene.WORLD_WIDTH:1600),y/(spherical?AtlasScene.WORLD_HEIGHT:1100),1);
     };
-    if(regional){const r=camera.flatRegion,cols=Math.min(160,Math.ceil(r.width/20)),rows=Math.min(110,Math.ceil(r.height/20));
-      const add=(x,y)=>{const h=Math.max(0,Terrain.sample(layers,x-3200,y-1650)||0)*.065;vertices.push(x-r.x+(1600-r.width)/2,y-r.y+(1100-r.height)/2,h,x/8000,y/4400,1);};
+    if(regional){const r=camera.flatRegion,cols=Math.min(400,Math.ceil(r.width/20)),rows=Math.min(110,Math.ceil(r.height/20));
+      const sample=(x,y)=>Math.max(0,Terrain.sample(layers,((x%8000)+8000)%8000-3200,Math.max(0,Math.min(4399.999,y))-1650)||0)*.065;
+      const poleHeight=AtlasScene.polarRegion(r)&&(r.y===0||r.y+r.height===4400)?Array.from({length:64},(_,i)=>sample(i*125,r.y===0?0:4400)).reduce((a,b)=>a+b,0)/64:null;
+      const add=(x,y)=>{const h=poleHeight!==null&&(y===0||y===4400)?poleHeight:sample(x,y);const p=AtlasScene.regionPoint(x,y,r);vertices.push(p[0],p[1],h,x/8000,y/4400,1);};
       for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){const x=r.x+i*r.width/cols,y=r.y+j*r.height/rows,dx=r.width/cols,dy=r.height/rows;add(x,y);add(x+dx,y);add(x,y+dy);add(x+dx,y);add(x+dx,y+dy);add(x,y+dy);}
     }else if(spherical){const cols=192,rows=96;for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
       const x=i*AtlasScene.WORLD_WIDTH/cols,y=j*AtlasScene.WORLD_HEIGHT/rows,dx=AtlasScene.WORLD_WIDTH/cols,dy=AtlasScene.WORLD_HEIGHT/rows;
@@ -319,15 +345,15 @@ class AtlasScene {
       };
       const [cx,cy]=id.split(':')[1].split(',').map(Number);
       const water=Terrain.waterMesh(r.layers,isPlanet,(x,y)=>x>=cx*cell-8&&x<(cx+1)*cell+8&&y>=cy*cell-8&&y<(cy+1)*cell+8);
-      if(isPlanet)for(let i=0;i<water.length;i+=6){water[i]+=r.gx*1600;water[i+1]+=r.gy*1100;water[i+3]=water[i]/8000;water[i+4]=water[i+1]/4400;if(regional){const c=camera.flatRegion;water[i]-=c.x-(1600-c.width)/2;water[i+1]-=c.y-(1100-c.height)/2;}}
+      if(isPlanet)for(let i=0;i<water.length;i+=6){water[i]+=r.gx*1600;water[i+1]+=r.gy*1100;water[i+3]=water[i]/8000;water[i+4]=water[i+1]/4400;if(regional){const c=camera.flatRegion;[water[i],water[i+1]]=AtlasScene.regionPoint(water[i],water[i+1],c);}}
       waterMeshes.push(water);
       // Roads and river banks stay in the terrain atlas. Independent ribbons intersect
       // the globe's different terrain grid and produce raised borders and missing spans.
       const a=Structures.build(r.layers,isPlanet,include).vertices,b=MapPaths.buildWaterfalls(r.layers,isPlanet,include).vertices,s=new Float32Array(a.length+b.length);s.set(a);s.set(b,a.length);
-      const area=regional?buildCamera.flatRegion:null,surface={dx:area?area.width/Math.min(160,Math.ceil(area.width/20)):isPlanet?8000/192:20,dy:area?area.height/Math.min(110,Math.ceil(area.height/20)):isPlanet?4400/96:20,ox:isPlanet?(area?area.x-3200:-3200)-r.gx*1600:0,oy:isPlanet?(area?area.y-1650:-1650)-r.gy*1100:0};
+      const area=regional?buildCamera.flatRegion:null,surface={dx:area?area.width/Math.min(400,Math.ceil(area.width/20)):isPlanet?8000/192:20,dy:area?area.height/Math.min(110,Math.ceil(area.height/20)):isPlanet?4400/96:20,ox:isPlanet?(area?area.x-3200:-3200)-r.gx*1600:0,oy:isPlanet?(area?area.y-1650:-1650)-r.gy*1100:0};
       for(const [name,mesh,stride] of [['vegetation',Vegetation.build(r.layers,isPlanet,include),10],['structures',{vertices:s},15],['buildings',Buildings3D.build(r.layers,isPlanet,include,{surface}),15]]){
         const v=mesh.vertices;
-        if(isPlanet)for(let i=0;i<v.length;i+=stride){v[i]+=r.gx*1600;v[i+1]+=r.gy*1100;v[i+3]=v[i]/8000;v[i+4]=v[i+1]/4400;if(regional){const c=camera.flatRegion;v[i]-=c.x-(1600-c.width)/2;v[i+1]-=c.y-(1100-c.height)/2;v[i+9]/=.37;}}
+        if(isPlanet)for(let i=0;i<v.length;i+=stride){v[i]+=r.gx*1600;v[i+1]+=r.gy*1100;v[i+3]=v[i]/8000;v[i+4]=v[i+1]/4400;if(regional){const c=camera.flatRegion;[v[i],v[i+1]]=AtlasScene.regionPoint(v[i],v[i+1],c);v[i+9]/=.37;}}
         meshes[name].push({mesh,region:r,stride});
       }
       if(!camera.fullQuality&&performance.now()-start>=8)break;
@@ -361,7 +387,7 @@ class AtlasScene {
     }
 
     let regionVisible=true;
-    if(camera.flatRegion){const r=camera.flatRegion;if(!worldCoordinates){x+=3200;y+=1650;}regionVisible=x>=r.x&&x<=r.x+r.width&&y>=r.y&&y<=r.y+r.height;x=x-r.x+(1600-r.width)/2;y=y-r.y+(1100-r.height)/2;}
+    if(camera.flatRegion){const r=camera.flatRegion;if(!worldCoordinates){x+=3200;y+=1650;}regionVisible=x>=r.x&&x<=r.x+r.width&&y>=r.y&&y<=r.y+r.height;[x,y]=AtlasScene.regionPoint(x,y,r);}
     if(camera.planet){
       if(!worldCoordinates){x+=AtlasScene.REGION_X;y+=AtlasScene.REGION_Y;}
       const lon=(x/AtlasScene.WORLD_WIDTH-.5)*Math.PI*2+camera.yaw*Math.PI/180,lat=(.5-y/AtlasScene.WORLD_HEIGHT)*Math.PI;
@@ -477,7 +503,11 @@ class AtlasScene {
       if(this.spherical||this.flatRegion){
         const px=(u*vertices[k+3]/a.w+v*vertices[k+9]/b.w+s*vertices[k+15]/c.w)/den;
         const py=(u*vertices[k+4]/a.w+v*vertices[k+10]/b.w+s*vertices[k+16]/c.w)/den;
-        const worldX=px*AtlasScene.WORLD_WIDTH,worldY=py*AtlasScene.WORLD_HEIGHT;
+        let worldX=px*AtlasScene.WORLD_WIDTH,worldY=py*AtlasScene.WORLD_HEIGHT;
+        if(AtlasScene.polarRegion(this.flatRegion)){
+          const planeX=(u*vertices[k]/a.w+v*vertices[k+6]/b.w+s*vertices[k+12]/c.w)/den,planeY=(u*vertices[k+1]/a.w+v*vertices[k+7]/b.w+s*vertices[k+13]/c.w)/den;
+          [worldX,worldY]=AtlasScene.regionWorld(planeX,planeY,this.flatRegion);
+        }
         nearest={x:worldX-AtlasScene.REGION_X,y:worldY-AtlasScene.REGION_Y,worldX,worldY};
       }else nearest={x:(u*vertices[k]/a.w+v*vertices[k+6]/b.w+s*vertices[k+12]/c.w)/den,
         y:(u*vertices[k+1]/a.w+v*vertices[k+7]/b.w+s*vertices[k+13]/c.w)/den};

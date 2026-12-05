@@ -91,7 +91,7 @@ export class MapViewer {
     if(reset&&this.flatRegion)Object.assign(this.c,{yaw:0,tilt:38,roll:0});else if(reset&&this.initial) Object.assign(this.c,this.initial);
     if(this.camera().planet){this.c.zoom=Math.min(this.stage.clientWidth,this.stage.clientHeight)/1168*.78;this.c.cx=this.stage.clientWidth/2;this.c.cy=this.stage.clientHeight/2;this.draw();return;}
     const c={...this.camera(),cx:0,cy:0,zoom:1};
-    const points=this.flatRegion?[[this.flatRegion.x,this.flatRegion.y],[this.flatRegion.x+this.flatRegion.width,this.flatRegion.y],[this.flatRegion.x,this.flatRegion.y+this.flatRegion.height],[this.flatRegion.x+this.flatRegion.width,this.flatRegion.y+this.flatRegion.height]].map(([x,y])=>this.scene.project(x-3200,y-1650,0,c)):this.layers.some(l=>l.planet?.enabled)?[[0,0],[400,0],[800,0],[1200,0],[1600,550],[1200,1100],[800,1100],[400,1100],[0,550]].map(([x,y])=>this.scene.project(x,y,0,c)):[[0,0],[1600,0],[0,1100],[1600,1100]].map(([x,y])=>this.scene.project(x,y,0,c));
+    const points=this.flatRegion?AtlasScene.regionBoundary(this.flatRegion).map(([x,y])=>this.scene.project(x-3200,y-1650,0,c)):this.layers.some(l=>l.planet?.enabled)?[[0,0],[400,0],[800,0],[1200,0],[1600,550],[1200,1100],[800,1100],[400,1100],[0,550]].map(([x,y])=>this.scene.project(x,y,0,c)):[[0,0],[1600,0],[0,1100],[1600,1100]].map(([x,y])=>this.scene.project(x,y,0,c));
     const xs=points.map(p=>p.x),ys=points.map(p=>p.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
     this.c.zoom=Math.min(this.stage.clientWidth/(maxX-minX),this.stage.clientHeight/(maxY-minY))*.78;
     this.c.cx=this.stage.clientWidth/2-(minX+maxX)*this.c.zoom/2;
